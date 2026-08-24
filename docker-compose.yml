@@ -1,0 +1,56 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    entrypoint: ["/bin/sh", "-c"]
+    command: >
+      "ollama serve &
+       sleep 5 &&
+       ollama pull llama3.1 &&
+       wait"
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list | grep -q llama3.1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 30s
+
+  mcp-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mcp-server
+    command: ["python", "mcp_server.py"]
+    environment:
+      - DATA_DIR=/data
+    volumes:
+      - ../data:/data
+      # - C:/databox/AI_ML_Learning/fda_local_agent_mcp/data:/data
+    ports:
+      - "8000:8000"
+
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agent
+    # One-shot CLI script: pass your question as the compose "run" argument,
+    # e.g. docker compose run --rm agent python agent.py "your question"
+    command: ["python", "agent.py", "Summarize Zenith Solutions Scenario.pdf"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+      mcp-server:
+        condition: service_started
+    volumes:
+      - ../data:/data
+      # - C:/databox/AI_ML_Learning/fda_local_agent_mcp/data:/data
+    stdin_open: true
+    tty: true
+
+volumes:
+  ollama_data:
